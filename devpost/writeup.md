@@ -1,3 +1,5 @@
+---
+
 ![AURAfarming: Bringing computer vision to the farm](https://raw.githubusercontent.com/vlww/AURAfarming/main/devpost/00-aurafarming.gif)
 
 A field camera that watches crops for pests, plant disease and soil problems, so farmers can **spray only where the pests are, fertilize only what the soil needs, and lose less of what they grow.**
@@ -7,8 +9,6 @@ A field camera that watches crops for pests, plant disease and soil problems, so
 > **Project Plan (full 9-page proposal PDF):** https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing
 
 > **Pitch video:** https://www.youtube.com/watch?v=bJGNi01e4lU
-
-> **Run it yourself:** see *Run It Yourself* below. The software demo runs locally in a few commands.
 
 ---
 # [Project Plan](https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing)
@@ -397,3 +397,5 @@ Then open **http://127.0.0.1:5001** in your browser.
 - Eos, "Half of nitrogen applied to crops is lost": https://eos.org/articles/index-suggests-that-half-of-nitrogen-applied-to-crops-is-lost
 - FAO, The State of Food and Agriculture 2020 (water): https://www.fao.org/state-of-food-agriculture/2020/en/
 - FAO crop loss figures, Agriculture and Agri-Food Canada and European Union soil degradation figures: see the Project Plan
+
+---
