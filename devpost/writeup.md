@@ -4,7 +4,7 @@ A field camera that watches crops for pests, plant disease and soil problems, so
 
 > **Code:** https://github.com/vlww/AURAfarming
 
-> **Project Plan:** https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing
+> **Project Plan (full 9-page proposal PDF):** https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing
 
 > **Pitch video:** https://www.youtube.com/watch?v=bJGNi01e4lU
 
@@ -18,6 +18,8 @@ A field camera that watches crops for pests, plant disease and soil problems, so
 
 | | |
 |---|---|
+| **Project type / track** | **SPARK (Ideathon):** a research-backed proposal (market, business model, costs, 5-year plan and risk analysis in the Project Plan PDF), supported by a **working software prototype** and a physical hardware prototype |
+| **Team** | Solo project: research, problem validation, hardware design, software and the business plan |
 | **Problem** | Farmers lose **20–40% of crops** to pests and plant disease, and soil degradation keeps eating into yields. Without good field data, the usual response is broad, preventive spraying and heavy fertilizer and water use. That wastes chemicals, pollutes water and air, and still misses problems until they're visible. |
 | **Intended users** | Farmers (small and large), the agronomists and co-ops who advise them, and government agricultural programs that distribute equipment in bulk. Community gardens and schools are a smaller group. |
 | **Approach** | A solar-powered field camera (**CAMAURA v2**) with two soil probes, plus software that runs two computer vision models. A YOLO11 detector finds and counts pests, and a MobileNetV2 classifier diagnoses leaf disease. The software also tracks moisture, salinity, pH, nitrogen and temperature. Everything is turned into a risk level and one plain-language next step. |
@@ -67,6 +69,23 @@ Four more regional co-ops and extension offices confirmed the same concerns, so 
 - **Preventive pesticide spraying** is applied across the whole field on a schedule, rather than where and when it's actually needed.
 - **Lab soil testing** happens periodically, not continuously, so conditions can change between tests.
 - **Judging by eye** is subjective and only catches problems once symptoms are visible.
+
+### Existing solutions, and what AURAfarming does differently
+
+| Existing approach | What it covers | Where it falls short |
+|---|---|---|
+| **Manual field scouting** | Pests and disease, by eye | Labor-heavy, covers a small part of the field, and only catches what's already visible |
+| **Calendar-based spraying** | Pest and disease prevention | Treats the whole field whether or not pests are there |
+| **Lab soil testing** | Soil nutrients and pH | A snapshot a few times a year, not a continuous reading |
+| **Soil sensor platforms** (e.g. CropX) | Soil telemetry | Soil only: no pest or disease detection |
+| **Photo diagnosis apps** (e.g. Plantix / PEAT) | Disease from a photo the farmer takes | Only when someone remembers to take a photo; no soil data |
+
+**What's original about AURAfarming:**
+- **Three threats, one device.** Competing tools each cover one piece. AURAfarming combines continuous pest detection, disease diagnosis and soil monitoring in a single mounted unit and a single dashboard.
+- **Fully autonomous.** Once mounted, the unit watches the crop on its own. There's no drone to fly, no app to open in the field and no manual data entry.
+- **Built for small farms too.** The prototype's bill of materials ($25 unit cost, $10 production cost) points toward a price individual farmers can afford, not just large operations.
+- **Small-pest detection by slicing.** SAHI runs the detector on overlapping tiles at near full resolution, which is what lets it count tightly clustered pests like an aphid colony that a single full-frame pass blurs together.
+- **One clear next step.** Every scan ends in a plain-language recommendation, so farmers don't need any computer vision or agronomy background.
 
 ![By the numbers: 3.7 million tonnes of pesticides used on farms in 2022; about 50% of fertilizer nitrogen is lost to the environment; about 70% of freshwater withdrawals go to agriculture; 20–40% of crops are lost to pests and plant disease](https://raw.githubusercontent.com/vlww/AURAfarming/main/devpost/02b-by-the-numbers.gif)
 
@@ -286,6 +305,49 @@ Beyond that, the plan follows a 5 year path. The first few years involve R&D, pr
 | **Year 5** | Stabilized deployment across ~200 farms on multiple continents | Report total pesticide, fertilizer and water saved across the network |
 
 **Next software steps:** connect the real soil probes, add crop-specific soil targets, add a "spray map" showing exactly which plants need treatment, and track how many treatments were avoided over time.
+
+---
+
+## Feasibility: Can This Actually Be Built and Deployed?
+
+**What already exists today:**
+- A **working software prototype** (pest scan, disease scan, soil dashboard and PDF report) that runs locally from the public repo.
+- A **physical CAMAURA prototype**, already redesigned once (v2) based on reviewer feedback.
+- Two **pre-trained, open-source models** (YOLO11 and MobileNetV2), so no expensive model training is needed to start.
+- Problem validation from **eight agricultural organizations in four countries**.
+
+**Business model** (from the Project Plan):
+
+| Revenue line | Status | Price |
+|---|---|---|
+| Hardware sale (camera + sensor unit) | Current | $25 unit cost, $10 production cost |
+| Basic subscription (real-time soil and crop health reports) | Current | $20 per year |
+| Installation & maintenance | Current | $100 per farm, per year |
+| Data services for agribusiness and researchers | Future | Not yet priced |
+
+- **Year 1 revenue per farm:** $145. **Recurring revenue per farm:** $120 per year.
+- **Projected break-even:** about **150 active farms**, with a projected **35% margin by Year 2**. These are early-stage projections, not measured results.
+- **Go-to-market:** government agricultural programs first, since they make up an estimated **83%** of the addressable market and buy in bulk. Individual farmers and community gardens follow.
+
+**Key risks and how they're handled:**
+
+| Risk | Mitigation |
+|---|---|
+| Model accuracy in real fields | Continued field testing on real farm photos; confidence scores shown on every result |
+| Weather damage to field units | Sun shield already in the design; ruggedized enclosure and a replacement plan |
+| Spotty rural connectivity | Lightweight local software, plus planned on-device buffering so scans sync later |
+| High upfront cost | Government bulk orders to reach break-even faster |
+| Farmer skepticism | Pilot programs, demonstrations, transparent confidence scores and outreach through agricultural organizations |
+| A missed detection | Reports labeled "for field reference only," and high-risk alerts prompt the farmer to confirm in person |
+| Scaling manufacturing | Phased targets (10,000 units by Year 3, 30,000 by Year 4) instead of an immediate jump |
+
+The full **5-year timeline, cost structure, SWOT and PESTLE analysis** are in the Project Plan PDF.
+
+## Potential Impact
+
+- **For a farm:** in the Project Plan's illustrative example, a $60,000 farm losing 25% of its crop has **$15,000** at risk each year. Recovering just 30% of that through earlier detection protects **$4,500**, about **31×** the $145 Year 1 cost. *(An illustrative calculation, not a measured result.)*
+- **For the environment:** fewer unnecessary pesticide sprays, less excess fertilizer and less irrigation water (see Environmental Impact above).
+- **At scale:** the plan targets deployment across about **200 farms on multiple continents** by Year 5, through government programs that can distribute units in bulk. Data from deployed units can then be used to retrain the models on real field conditions, so accuracy improves as adoption grows.
 
 ---
 
