@@ -78,6 +78,7 @@
             <span class="stat-value">${r.time}</span>
           </div>
           <div class="recommend-box"><span>${message}</span></div>
+          <a class="card-cta" href="/graph">See what this connects to &rarr;</a>
         </div>
       </div>
     `;

@@ -67,6 +67,7 @@
           </div>
           <div class="recommend-box"><span>${r.recommendation}</span></div>
           ${others ? `<div style="margin-top:16px;"><div class="stat-label" style="margin-bottom:8px;">Other possibilities</div><div class="species-list">${others}</div></div>` : ''}
+          <a class="card-cta" href="/graph">See what this connects to &rarr;</a>
         </div>
       </div>
     `;

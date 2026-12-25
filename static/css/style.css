@@ -580,3 +580,155 @@ button, input, select { font-family: inherit; }
   .sidebar-foot { display: none; }
   .main { padding: 22px 18px 40px; }
 }
+
+/* ---------- plant graph page ---------- */
+
+.graph-card { margin-top: 22px; }
+
+.graph-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.graph-toggle {
+  display: inline-flex;
+  background: var(--green-150);
+  border-radius: var(--radius-full);
+  padding: 4px;
+}
+
+.graph-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--green-900);
+  border-radius: var(--radius-full);
+  padding: 7px 16px;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.graph-toggle button[aria-pressed="true"] { background: var(--surface); box-shadow: var(--shadow-sm); }
+.graph-toggle button:disabled { color: var(--ink-faint); cursor: not-allowed; }
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 12px 0;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.graph-legend .dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.dot.scan { background: var(--green-900); }
+.dot.crop { background: var(--green-500); }
+.dot.disease { background: var(--rust-500); }
+.dot.pest { background: var(--earth-600); }
+.dot.condition { background: var(--amber-500); }
+.dot.action { background: var(--green-150); border: 1.5px solid var(--green-500); }
+.dot.soil { background: #5B8FA8; }
+
+.graph-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+#graph-canvas {
+  height: 540px;
+  background: var(--bg-alt);
+  border-radius: var(--radius-leaf-sm);
+  border: 1px solid var(--green-150);
+}
+
+.graph-detail { max-height: 540px; overflow-y: auto; }
+.graph-detail h3 { margin: 14px 0 6px; }
+
+.graph-select {
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--green-300);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.fact-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px;
+  margin-top: 18px;
+}
+
+.finding-title { margin-top: 22px; }
+
+.fact-block h4 { font-size: 0.95rem; }
+
+.fact-list { list-style: none; margin: 0; padding: 0; }
+
+.fact-list li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--green-150);
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+}
+
+.fact-list li:last-child { border-bottom: none; }
+.fact-list strong { color: var(--green-900); }
+.graph-source { font-size: 0.8rem; }
+
+.path-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 10px;
+  border: none;
+  border-bottom: 1px solid var(--green-150);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-row:hover, .history-row[aria-pressed="true"] { background: var(--surface-tint); }
+.history-name { font-weight: 700; color: var(--green-900); text-align: right; }
+
+.graph-note { margin-top: 22px; font-size: 0.84rem; }
+
+@media (max-width: 900px) {
+  .graph-layout, .path-form { grid-template-columns: 1fr; }
+  #graph-canvas { height: 400px; }
+  .graph-detail { max-height: none; }
+}
+
+/* five nav icons need to fit on a phone */
+@media (max-width: 760px) {
+  .sidebar { gap: 8px; }
+  .nav-list { gap: 0; margin-left: auto; }
+  .nav-link { padding: 10px 7px; }
+}

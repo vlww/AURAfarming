@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Plant graph · AURAfarming{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <span class="eyebrow">Plant graph</span>
+  <h1>See how it all connects</h1>
+  <p>Your scans, linked to the crops, diseases, pests and growing conditions around them.</p>
+</div>
+<div class="leaf-divider"></div>
+
+<div class="error-box" id="graph-error" style="display:none; margin-bottom:22px;"></div>
+
+<div class="card" id="insight">
+  <div class="loading-row" style="margin-top:0;"><div class="spinner"></div> Building your graph…</div>
+</div>
+
+<div class="card graph-card">
+  <div class="graph-toolbar">
+    <h3 id="graph-title">Everything in the graph</h3>
+    <div class="graph-toggle" role="group" aria-label="Choose what the graph shows">
+      <button type="button" id="view-scan" aria-pressed="false" disabled>This scan</button>
+      <button type="button" id="view-all" aria-pressed="true">Everything</button>
+    </div>
+  </div>
+  <p>Drag to move and scroll to zoom in for more names. Dashed lines are estimates.</p>
+  <div class="graph-legend">
+    <span><i class="dot scan"></i>Scan</span>
+    <span><i class="dot crop"></i>Crop</span>
+    <span><i class="dot disease"></i>Disease</span>
+    <span><i class="dot pest"></i>Pest</span>
+    <span><i class="dot condition"></i>Condition</span>
+    <span><i class="dot action"></i>Next step</span>
+    <span><i class="dot soil"></i>Soil reading</span>
+  </div>
+  <div class="graph-layout">
+    <div id="graph-canvas" role="img" aria-label="Network of plants, diseases, pests and conditions. The same links are listed as text when you pick an item."></div>
+    <div class="graph-detail" id="graph-detail" aria-live="polite">
+      <label class="stat-label" for="node-select">Pick an item, or select one in the graph</label>
+      <select id="node-select" class="graph-select"></select>
+      <div id="node-detail"></div>
+    </div>
+  </div>
+</div>
+
+<div class="card graph-card">
+  <h3>Trace a connection</h3>
+  <p>Pick two items to see the shortest chain of facts between them.</p>
+  <form id="path-form" class="path-form">
+    <label><span class="stat-label">From</span><select id="path-from" class="graph-select"></select></label>
+    <label><span class="stat-label">To</span><select id="path-to" class="graph-select"></select></label>
+    <button type="submit" class="btn btn-primary">Trace</button>
+  </form>
+  <div id="path-result" aria-live="polite"></div>
+</div>
+
+<div class="card graph-card">
+  <h3>Scan history</h3>
+  <div id="history"></div>
+</div>
+
+<p class="graph-note">Soil readings are simulated in this demo, and their cut-offs are demo assumptions. For field reference only, not a substitute for professional agronomic advice. Graph built with <a href="https://github.com/Graphify-Labs/graphify" target="_blank" rel="noopener">Graphify</a>.</p>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/vis-network@9.1.6/standalone/umd/vis-network.min.js"></script>
+<script src="{{ url_for('static', filename='js/graph.js') }}"></script>
+{% endblock %}

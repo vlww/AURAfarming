@@ -1,0 +1,4 @@
+data/
+graphify-out/
+venv/
+__pycache__/

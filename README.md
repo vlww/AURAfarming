@@ -5,7 +5,23 @@ Demo of a smart farming dashboard computer vision models to detect crop pests, d
 [![Pitch Presentation](https://shields.io)](https://www.youtube.com/watch?v=bJGNi01e4lU)<br>
 [Project Plan](https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing)
 
+## Plant graph
+The **Plant graph** page links every scan to the crops, diseases, pests, growing conditions and next steps around it. It shows why a problem may be there, what to do about it and which other crops could catch it.
+
+- Built with [Graphify](https://github.com/Graphify-Labs/graphify) (Apache-2.0). `plant_graph.py` combines the sourced facts in `plant_knowledge.json` with your saved scans.
+- Sourced facts and scans are marked `EXTRACTED`. Links guessed from the soil reading are marked `INFERRED`. Soil readings are still simulated.
+- Scans are saved in `data/scans.db`. Delete that file to clear your history.
+- After a scan, you can query the same graph from the terminal:
+
+```bash
+graphify path "Wet leaves and high humidity" "Potato" --graph data/graphify-out/graph.json
+```
+
+Run the tests with `python -m unittest discover tests`.
+
 ## Setup
+Needs Python 3.11.5 or newer (up to 3.14).
+
 First, cd into the aurafarming/ folder
 
 ```bash

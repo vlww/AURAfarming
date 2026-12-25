@@ -12,6 +12,7 @@ from flask import Flask, render_template, request, jsonify, url_for, Response
 from pest_model import get_sahi_model, CONF_THRESHOLD, SLICE_SIZE, SLICE_OVERLAP, warm_up as pest_warm_up
 from disease_model import predict as disease_predict, parse_disease_label, warm_up as disease_warm_up
 from report import build_report_pdf
+from plant_graph import find_path, graph_payload, record_scan
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
@@ -388,6 +389,7 @@ def api_pests_analyze():
     result["time"] = _now()
 
     STATE["last_pest"] = result
+    record_scan("pest", result)
     return jsonify(result)
 
 
@@ -415,6 +417,7 @@ def api_disease_analyze():
     result["time"] = _now()
 
     STATE["last_disease"] = result
+    record_scan("disease", result)
     return jsonify(result)
 
 
@@ -433,6 +436,25 @@ def api_soil_latest():
 @app.route("/api/soil/history")
 def api_soil_history():
     return jsonify(STATE["soil_history"])
+
+
+@app.route("/graph")
+def graph_page():
+    return render_template("graph.html", active_page="graph")
+
+
+@app.route("/api/graph")
+def api_graph():
+    latest_soil = STATE["soil_history"][-1] if STATE["soil_history"] else None
+    return jsonify(graph_payload(latest_soil))
+
+
+@app.route("/api/graph/path")
+def api_graph_path():
+    path = find_path(request.args.get("from", ""), request.args.get("to", ""))
+    if path is None:
+        return jsonify({"error": "No connection found between those two."}), 404
+    return jsonify(path)
 
 
 @app.route("/export/pdf")
