@@ -1,6 +1,6 @@
 # AURAfarming
 
-Demo of a smart farming dashboard computer vision models to detect crop pests, disease, and soil health. Runs locally from the terminal
+Smart farming dashboard that uses computer vision to detect crop pests and disease, tracks soil health, and explains each result with a plant knowledge graph. Try it online or run it locally
 
 [![Pitch Presentation](https://shields.io)](https://www.youtube.com/watch?v=bJGNi01e4lU)<br>
 [Project Plan](https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing)

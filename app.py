@@ -27,7 +27,8 @@ app.secret_key = os.environ.get("SECRET_KEY", "aurafarming-demo")
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = HOSTED
 
-MAX_PHOTO_SIDE = 1600 if HOSTED else 4000
+# Larger photos make the pest model count the same insect twice.
+MAX_PHOTO_SIDE = 1600
 MAX_PHOTO_PIXELS = 50_000_000
 MASK_SIDE = 400
 
