@@ -48,12 +48,19 @@ import re
 
 _WITH_RE = re.compile(r"\bwith\b", re.IGNORECASE)
 
+# The model names healthy classes "Healthy Tomato Plant" or "Healthy Apple".
+_HEALTHY_RE = re.compile(r"^healthy\s+(.+?)(?:\s+plant)?$", re.IGNORECASE)
+
 _LABEL_SEPARATORS = ["___", "__", " - ", "-"]
 
 
 def parse_disease_label(raw_label):
     raw_label = (raw_label or "").strip()
     crop, condition = "", raw_label
+
+    healthy_match = _HEALTHY_RE.match(raw_label)
+    if healthy_match:
+        return healthy_match.group(1), "healthy", True
 
     with_match = _WITH_RE.search(raw_label)
     if with_match:
