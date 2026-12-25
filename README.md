@@ -5,6 +5,8 @@ Demo of a smart farming dashboard computer vision models to detect crop pests, d
 [![Pitch Presentation](https://shields.io)](https://www.youtube.com/watch?v=bJGNi01e4lU)<br>
 [Project Plan](https://drive.google.com/file/d/1OC4DmfbKcseiF5CU-5XvMRemJ9M-VzKU/view?usp=sharing)
 
+**Live demo:** https://aurafarming-demo.vercel.app
+
 ## Plant graph
 The **Plant graph** page links every scan to the crops, diseases, pests, growing conditions and next steps around it. It shows why a problem may be there, what to do about it and which other crops could catch it.
 
@@ -22,9 +24,11 @@ Run the tests with `python -m unittest discover tests`.
 ## Hosting on Vercel
 The app deploys to Vercel as it is. `vercel.json` holds the settings.
 
-1. Go to https://vercel.com/new and import this repository.
-2. Set the project name to `aurafarming-demo`. The link becomes `aurafarming-demo.vercel.app` if that name is free.
-3. Deploy.
+To publish a new version, run this in the project folder and pick the `aurafarming-demo` project:
+
+```bash
+npx vercel --prod
+```
 
 On Vercel, each visitor's recent scans are kept in their own browser cookie, so visitors can't see each other's results. The first visit after a quiet period is slower while the server starts.
 
