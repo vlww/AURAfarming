@@ -115,12 +115,12 @@
     const onPath = new Set(highlight || []);
     const nodes = graph.nodes.filter((n) => ids.has(n.id)).map((n) => ({
       id: n.id, label: n.label, shape: SHAPES[n.kind],
-      scaling: { label: { drawThreshold: 8 } },
+      scaling: { label: { drawThreshold: n.kind === 'crop' ? 3 : 8 } },
       size: n.kind === 'crop' ? 20 : n.kind === 'scan' ? 18 : 13,
       color: { background: COLORS[n.kind], border: onPath.has(n.id) ? '#2F4A2C' : n.kind === 'action' ? '#7FB073' : COLORS[n.kind], highlight: { background: COLORS[n.kind], border: '#2F4A2C' } },
       borderWidth: onPath.has(n.id) ? 5 : 1.5,
       opacity: onPath.size && !onPath.has(n.id) ? 0.25 : 1,
-      font: { color: onPath.size && !onPath.has(n.id) ? '#B9C7B3' : '#2B3A27', face: 'Mulish, sans-serif', size: focus ? 15 : n.kind === 'crop' || onPath.has(n.id) ? 38 : 20, strokeWidth: 4, strokeColor: '#F4FAF0' },
+      font: { color: onPath.size && !onPath.has(n.id) ? '#B9C7B3' : '#2B3A27', face: 'Mulish, sans-serif', size: focus ? 15 : n.kind === 'crop' || onPath.has(n.id) ? 46 : 20, strokeWidth: 4, strokeColor: '#F4FAF0' },
       widthConstraint: { maximum: focus ? 150 : 260 },
     }));
     const edges = graph.edges.filter((e) => ids.has(e.from) && ids.has(e.to)).map((e) => {
