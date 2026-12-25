@@ -1,86 +1,79 @@
-import io
+import base64
 import os
-import time
-import random
-import uuid
 from datetime import datetime
+from io import BytesIO
+from zoneinfo import ZoneInfo
 
 import cv2
 import numpy as np
-from flask import Flask, render_template, request, jsonify, url_for, Response
+from flask import Flask, Response, jsonify, render_template, request
+from PIL import Image
+from werkzeug.exceptions import HTTPException
 
-from pest_model import get_sahi_model, CONF_THRESHOLD, SLICE_SIZE, SLICE_OVERLAP, warm_up as pest_warm_up
-from disease_model import predict as disease_predict, parse_disease_label, warm_up as disease_warm_up
+import pest_model
+import scan_store
+import soil
+from disease_model import parse_disease_label, predict as disease_predict
+from plant_graph import find_path, graph_payload, refresh_export
 from report import build_report_pdf
-from plant_graph import find_path, graph_payload, record_scan
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+HOSTED = scan_store.HOSTED
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024  # 12MB uploads
+# Vercel rejects requests over 4.5MB, so the page shrinks photos before sending them.
+app.config["MAX_CONTENT_LENGTH"] = (4 if HOSTED else 12) * 1024 * 1024
+# The cookie only holds the visitor's own scan summaries, so this key guards nothing secret.
+app.secret_key = os.environ.get("SECRET_KEY", "aurafarming-demo")
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = HOSTED
+
+MAX_PHOTO_SIDE = 1600 if HOSTED else 4000
+MAX_PHOTO_PIXELS = 50_000_000
+MASK_SIDE = 400
 
 _PEST_BOX_COLOR = (66, 133, 244)  # BGR
 
 
-STATE = {
-    "last_pest": None,   
-    "last_disease": None, 
-    "soil_history": [],   
-}
+def _visitor_time(timestamp=None):
+    """Server clocks run on UTC when hosted, so use the time zone the browser sent."""
+    try:
+        zone = ZoneInfo(request.cookies.get("tz", ""))
+    except Exception:
+        zone = None
+    if timestamp is None:
+        return datetime.now(zone)
+    return datetime.fromtimestamp(timestamp, zone)
 
 
-def _now():
-    return datetime.now().strftime("%H:%M:%S")
+def _soil_reading(reading):
+    return {**reading, "label": _visitor_time(reading["t"]).strftime("%H:%M:%S")}
 
 
-_soil_baseline = {
-    "moisture": 42.0,     # %
-    "salinity": 1.1,      # dS/m 
-    "ph": 6.5,
-    "nitrogen": 60.0,     # ppm 
-    "temperature": 23.0,  # C
-}
+def _with_time(scan):
+    if not scan:
+        return None
+    return {**scan, "time": _visitor_time(scan["ts"]).strftime("%b %d, %H:%M")}
 
 
-def _walk(value, step, lo, hi):
-    value += random.uniform(-step, step)
-    return max(lo, min(hi, value))
+@app.context_processor
+def _photo_limits():
+    return {"max_photo_side": MAX_PHOTO_SIDE, "max_upload_mb": app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)}
 
 
-def _next_soil_reading():
-    b = _soil_baseline
-    b["moisture"] = _walk(b["moisture"], 1.5, 15, 90)
-    b["salinity"] = _walk(b["salinity"], 0.08, 0.1, 4.0)
-    b["ph"] = _walk(b["ph"], 0.08, 4.5, 8.5)
-    b["nitrogen"] = _walk(b["nitrogen"], 2.0, 10, 100)
-    b["temperature"] = _walk(b["temperature"], 0.4, 8, 40)
-    reading = {
-        "t": time.time(),
-        "label": _now(),
-        "moisture": round(b["moisture"], 1),
-        "salinity": round(b["salinity"], 2),
-        "ph": round(b["ph"], 2),
-        "nitrogen": round(b["nitrogen"], 1),
-        "temperature": round(b["temperature"], 1),
-    }
-    STATE["soil_history"].append(reading)
-    STATE["soil_history"] = STATE["soil_history"][-60:]  # keep last 60 points
-    return reading
+@app.errorhandler(HTTPException)
+def _http_error(exc):
+    if not request.path.startswith("/api/"):
+        return exc
+    message = "That photo is too large. Try a smaller one." if exc.code == 413 else exc.description
+    return jsonify({"error": message}), exc.code
 
 
-def _soil_score(reading):
-    moisture_score = 100 - abs(reading["moisture"] - 55) * 1.4
-    salinity_score = 100 - max(0, reading["salinity"] - 1.2) * 35
-    ph_score = 100 - abs(reading["ph"] - 6.5) * 22
-    nitrogen_score = min(100, reading["nitrogen"] * 1.1)
-    score = (moisture_score * 0.3 + salinity_score * 0.25 + ph_score * 0.25 + nitrogen_score * 0.2)
-    return max(0, min(100, round(score)))
-
-
-for _ in range(20):
-    _next_soil_reading()
+@app.errorhandler(Exception)
+def _unexpected_error(exc):
+    app.logger.exception("Request failed: %s", request.path)
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Something went wrong on our side. Please try again."}), 500
+    return "Something went wrong. Please go back and try again.", 500
 
 
 def _box_iou(a, b):
@@ -149,52 +142,19 @@ def detect_pests(image_bgr):
         scale = 900 / max_dim
         work_img = cv2.resize(image_bgr, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_CUBIC)
 
-    sahi_model = get_sahi_model()
-    from sahi.predict import get_sliced_prediction
-
-    sliced = get_sliced_prediction(
-        work_img[:, :, ::-1], 
-        sahi_model,
-        slice_height=SLICE_SIZE,
-        slice_width=SLICE_SIZE,
-        overlap_height_ratio=SLICE_OVERLAP,
-        overlap_width_ratio=SLICE_OVERLAP,
-        postprocess_type="GREEDYNMM",
-        postprocess_match_metric="IOS",
-        postprocess_match_threshold=0.8,
-        postprocess_class_agnostic=True,
-        verbose=0,
-    )
-
-    all_confidences = sorted((p.score.value for p in sliced.object_prediction_list), reverse=True)
-    print(f"[pest debug] raw candidate boxes: {len(all_confidences)}, "
-          f"top confidences: {[round(c, 2) for c in all_confidences[:8]]}, "
-          f"threshold in use: {CONF_THRESHOLD}, upscale factor: {round(scale, 2)}")
-
     raw_detections = []
 
-    for pred in sliced.object_prediction_list:
-        conf_val = pred.score.value
-        if conf_val < CONF_THRESHOLD:
+    for pred in pest_model.predict(work_img):
+        if pred["score"] < pest_model.CONF_THRESHOLD:
             continue
-        species = pred.category.name.replace("_", " ").title()
-        confidence = round(conf_val * 100, 1)
-
-        bx1, by1, bx2, by2 = pred.bbox.minx, pred.bbox.miny, pred.bbox.maxx, pred.bbox.maxy
-        x1, y1, x2, y2 = (int(v / scale) for v in (bx1, by1, bx2, by2))
-        x1, y1 = max(0, x1), max(0, y1)
-        bw, bh = x2 - x1, y2 - y1
-
+        x1, y1, x2, y2 = (max(0, int(v / scale)) for v in pred["box"])
         raw_detections.append({
-            "species": species, "x": x1, "y": y1, "w": bw, "h": bh, "confidence": confidence,
+            "species": pred["species"].replace("_", " ").title(),
+            "x": x1, "y": y1, "w": x2 - x1, "h": y2 - y1,
+            "confidence": round(pred["score"] * 100, 1),
         })
 
     detections = _dedupe_detections(raw_detections)
-    if len(raw_detections) != len(detections):
-        print(f"[pest debug] deduped {len(raw_detections)} raw boxes down to {len(detections)}")
-    for i, d in enumerate(raw_detections):
-        print(f"[pest debug]   raw[{i}] {d['species']} conf={d['confidence']} "
-              f"box=({d['x']},{d['y']},{d['x']+d['w']},{d['y']+d['h']})")
 
     annotated = image_bgr.copy()
     for d in detections:
@@ -228,6 +188,16 @@ def detect_pests(image_bgr):
 
 
 def _foreground_mask(image_bgr):
+    """Outline the leaf on a small copy. At full size this step can take over a minute."""
+    h, w = image_bgr.shape[:2]
+    scale = min(1, MASK_SIDE / max(h, w))
+    if scale == 1:
+        return _grabcut_mask(image_bgr)
+    small = cv2.resize(image_bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    return cv2.resize(_grabcut_mask(small), (w, h), interpolation=cv2.INTER_NEAREST)
+
+
+def _grabcut_mask(image_bgr):
     h, w = image_bgr.shape[:2]
     mask = np.zeros((h, w), np.uint8)
     bgd_model = np.zeros((1, 65), np.float64)
@@ -248,7 +218,6 @@ def _foreground_mask(image_bgr):
 def detect_disease(image_bgr):
     h, w = image_bgr.shape[:2]
 
-    from PIL import Image
     rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
     pil_img = Image.fromarray(rgb)
 
@@ -264,8 +233,6 @@ def detect_disease(image_bgr):
         p_crop, p_condition, p_healthy = parse_disease_label(p["label"])
         label = "Healthy" if p_healthy else p_condition.title()
         top_predictions.append({"label": label, "crop": p_crop, "confidence": round(p["score"] * 100, 1)})
-
-    print(f"[disease debug] top prediction: {top['label']} ({confidence}%)")
 
     fg_mask = _foreground_mask(image_bgr)
 
@@ -329,96 +296,80 @@ def detect_disease(image_bgr):
     }, overlay
 
 
-def _save_upload(file_storage, prefix):
-    ext = os.path.splitext(file_storage.filename)[1].lower() or ".jpg"
-    if ext not in (".jpg", ".jpeg", ".png", ".bmp", ".webp"):
-        ext = ".jpg"
-    name = f"{prefix}_{uuid.uuid4().hex[:10]}{ext}"
-    path = os.path.join(UPLOAD_DIR, name)
-    file_storage.save(path)
-    return path, name
+def _read_photo():
+    """Return (image, None) or (None, error message)."""
+    file = request.files.get("image")
+    if not file or not file.filename:
+        return None, "Choose a photo first."
+    data = file.read()
+    unreadable = "Could not read that photo. Try a JPG or PNG."
+    try:
+        width, height = Image.open(BytesIO(data)).size
+    except Exception:
+        return None, unreadable
+    if width * height > MAX_PHOTO_PIXELS:
+        return None, "That photo is too large. Try a smaller one."
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        return None, unreadable
+    longest = max(image.shape[:2])
+    if longest > MAX_PHOTO_SIDE:
+        scale = MAX_PHOTO_SIDE / longest
+        image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    return image, None
 
 
-def _read_cv2(path):
-    data = np.fromfile(path, dtype=np.uint8)
-    img = cv2.imdecode(data, cv2.IMREAD_COLOR)
-    return img
+def _data_url(image):
+    """Send the marked-up photo inside the response, so no photo is ever stored."""
+    longest = max(image.shape[:2])
+    if longest > 1600:
+        image = cv2.resize(image, None, fx=1600 / longest, fy=1600 / longest, interpolation=cv2.INTER_AREA)
+    _, jpeg = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 85])
+    return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
 
 
-def _write_cv2(img, name):
-    out_path = os.path.join(UPLOAD_DIR, name)
-    cv2.imwrite(out_path, img)
-    return name
+def _analyze(kind, detect):
+    image, error = _read_photo()
+    if error:
+        return jsonify({"error": error}), 400
+    result, marked = detect(image)
+    scan = scan_store.add_scan(kind, result)
+    if not HOSTED:
+        refresh_export(scan_store.list_scans())
+    return jsonify({**_with_time(scan), "image": _data_url(marked)})
 
 
 @app.route("/")
 def dashboard():
-    latest_soil = STATE["soil_history"][-1] if STATE["soil_history"] else None
-    soil_score = _soil_score(latest_soil) if latest_soil else None
+    reading = soil.latest()
     return render_template(
         "dashboard.html",
-        pest=STATE["last_pest"],
-        disease=STATE["last_disease"],
-        soil=latest_soil,
-        soil_score=soil_score,
+        pest=scan_store.last_scan("pest"),
+        disease=scan_store.last_scan("disease"),
+        soil=reading,
+        soil_score=reading["score"],
         active_page="dashboard",
     )
 
 
 @app.route("/pests")
 def pests_page():
-    return render_template("pests.html", result=STATE["last_pest"], active_page="pests")
+    return render_template("pests.html", last=_with_time(scan_store.last_scan("pest")), active_page="pests")
 
 
 @app.route("/api/pests/analyze", methods=["POST"])
 def api_pests_analyze():
-    if "image" not in request.files:
-        return jsonify({"error": "No image uploaded"}), 400
-    file = request.files["image"]
-    orig_path, orig_name = _save_upload(file, "pest_src")
-    img = _read_cv2(orig_path)
-    if img is None:
-        return jsonify({"error": "Could not read image"}), 400
-
-    result, annotated = detect_pests(img)
-    annotated_name = f"pest_out_{uuid.uuid4().hex[:10]}.jpg"
-    _write_cv2(annotated, annotated_name)
-
-    result["source_image"] = url_for("static", filename=f"uploads/{orig_name}")
-    result["annotated_image"] = url_for("static", filename=f"uploads/{annotated_name}")
-    result["time"] = _now()
-
-    STATE["last_pest"] = result
-    record_scan("pest", result)
-    return jsonify(result)
+    return _analyze("pest", detect_pests)
 
 
 @app.route("/disease")
 def disease_page():
-    return render_template("disease.html", result=STATE["last_disease"], active_page="disease")
+    return render_template("disease.html", last=_with_time(scan_store.last_scan("disease")), active_page="disease")
 
 
 @app.route("/api/disease/analyze", methods=["POST"])
 def api_disease_analyze():
-    if "image" not in request.files:
-        return jsonify({"error": "No image uploaded"}), 400
-    file = request.files["image"]
-    orig_path, orig_name = _save_upload(file, "disease_src")
-    img = _read_cv2(orig_path)
-    if img is None:
-        return jsonify({"error": "Could not read image"}), 400
-
-    result, overlay = detect_disease(img)
-    overlay_name = f"disease_out_{uuid.uuid4().hex[:10]}.jpg"
-    _write_cv2(overlay, overlay_name)
-
-    result["source_image"] = url_for("static", filename=f"uploads/{orig_name}")
-    result["overlay_image"] = url_for("static", filename=f"uploads/{overlay_name}")
-    result["time"] = _now()
-
-    STATE["last_disease"] = result
-    record_scan("disease", result)
-    return jsonify(result)
+    return _analyze("disease", detect_disease)
 
 
 @app.route("/soil")
@@ -428,14 +379,12 @@ def soil_page():
 
 @app.route("/api/soil/latest")
 def api_soil_latest():
-    reading = _next_soil_reading()
-    reading["score"] = _soil_score(reading)
-    return jsonify(reading)
+    return jsonify(_soil_reading(soil.latest()))
 
 
 @app.route("/api/soil/history")
 def api_soil_history():
-    return jsonify(STATE["soil_history"])
+    return jsonify([_soil_reading(r) for r in soil.history()])
 
 
 @app.route("/graph")
@@ -445,8 +394,8 @@ def graph_page():
 
 @app.route("/api/graph")
 def api_graph():
-    latest_soil = STATE["soil_history"][-1] if STATE["soil_history"] else None
-    return jsonify(graph_payload(latest_soil))
+    scans = [{**s, "created_at": _with_time(s)["time"]} for s in scan_store.list_scans()]
+    return jsonify(graph_payload(scans, soil.latest()))
 
 
 @app.route("/api/graph/path")
@@ -459,15 +408,16 @@ def api_graph_path():
 
 @app.route("/export/pdf")
 def export_pdf():
-    latest_soil = STATE["soil_history"][-1] if STATE["soil_history"] else None
-    soil_score = _soil_score(latest_soil) if latest_soil else None
+    reading = _soil_reading(soil.latest())
+    now = _visitor_time()
     pdf_bytes = build_report_pdf(
-        pest=STATE["last_pest"],
-        disease=STATE["last_disease"],
-        soil=latest_soil,
-        soil_score=soil_score,
+        pest=_with_time(scan_store.last_scan("pest")),
+        disease=_with_time(scan_store.last_scan("disease")),
+        soil=reading,
+        soil_score=reading["score"],
+        generated_at=now,
     )
-    filename = f"aurafarming_report_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
+    filename = f"aurafarming_report_{now.strftime('%Y%m%d_%H%M')}.pdf"
     return Response(
         pdf_bytes,
         mimetype="application/pdf",
@@ -476,8 +426,4 @@ def export_pdf():
 
 
 if __name__ == "__main__":
-    print("Loading pest-detection model (downloads on first run)...")
-    pest_warm_up()
-    print("Loading plant-disease model (downloads on first run)...")
-    disease_warm_up()
-    app.run(debug=True, port=5001)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=5001)

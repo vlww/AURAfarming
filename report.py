@@ -256,12 +256,12 @@ def _soil_section_data(soil, soil_score):
     return rows, is_concern, msg
 
 
-def build_report_pdf(pest, disease, soil, soil_score):
+def build_report_pdf(pest, disease, soil, soil_score, generated_at=None):
     """Returns PDF bytes for the one-page field health report."""
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)
 
-    generated_at = datetime.now().strftime("%b %d, %Y at %I:%M %p")
+    generated_at = (generated_at or datetime.now()).strftime("%b %d, %Y at %I:%M %p")
     _draw_header(c, generated_at)
 
     content_top = PAGE_H - 64 - 34
@@ -272,7 +272,7 @@ def build_report_pdf(pest, disease, soil, soil_score):
     sections = [
         ("Pest activity", GREEN_150, GREEN_700, "pest", _pest_section_data(pest)),
         ("Plant disease", EARTH_100, EARTH_600, "disease", _disease_section_data(disease)),
-        ("Soil health", AMBER_BG, AMBER_TEXT, "soil", _soil_section_data(soil, soil_score)),
+        ("Soil health (simulated)", AMBER_BG, AMBER_TEXT, "soil", _soil_section_data(soil, soil_score)),
     ]
 
     y = content_top - card_h

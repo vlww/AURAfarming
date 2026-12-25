@@ -9,6 +9,7 @@ os.environ["AURA_DATA_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import plant_graph as pg
+import scan_store
 
 SOIL = {"moisture": 42.0, "salinity": 1.1, "ph": 6.5, "nitrogen": 60.0, "temperature": 19.0}
 
@@ -20,12 +21,15 @@ def disease(crop, condition, diagnosis=None):
 
 class PlantGraphTest(unittest.TestCase):
     def setUp(self):
-        db = os.path.join(pg.DATA_DIR, "scans.db")
+        db = os.path.join(scan_store.DATA_DIR, "scans.db")
         if os.path.exists(db):
             os.remove(db)
 
+    def scans(self):
+        return [{**s, "created_at": "now"} for s in scan_store.list_scans()]
+
     def latest(self, soil=SOIL):
-        return pg.graph_payload(soil)["scans"][0]
+        return pg.graph_payload(self.scans(), soil)["scans"][0]
 
     def test_every_fact_is_valid_and_survives_the_build(self):
         ids = [n["id"] for n in pg.KNOWLEDGE["nodes"]]
@@ -47,8 +51,8 @@ class PlantGraphTest(unittest.TestCase):
         self.assertEqual(pg.match_finding("Corn (Maize) Northern Leaf Blight", "corn"), "nclb")
 
     def test_tomato_late_blight_warns_about_scanned_potato(self):
-        pg.save_scan("disease", disease("Potato", "healthy", "Healthy"))
-        pg.save_scan("disease", disease("Tomato", "Late Blight"))
+        scan_store.add_scan("disease", disease("Potato", "healthy", "Healthy"))
+        scan_store.add_scan("disease", disease("Tomato", "Late Blight"))
         finding = self.latest()["findings"][0]
         self.assertEqual(finding["id"], "late_blight")
         self.assertEqual([(c["label"], c["seen"]) for c in finding["at_risk"]], [("Potato", True)])
@@ -57,26 +61,26 @@ class PlantGraphTest(unittest.TestCase):
         self.assertEqual(wet["status"], "check")
 
     def test_temperature_outside_range_is_not_a_match(self):
-        pg.save_scan("disease", disease("Tomato", "Late Blight"))
+        scan_store.add_scan("disease", disease("Tomato", "Late Blight"))
         reasons = self.latest({**SOIL, "temperature": 32.0})["findings"][0]["reasons"]
         self.assertFalse([r for r in reasons if r["status"] == "match"])
 
     def test_healthy_labels(self):
         for crop, condition in (("Tomato", "healthy"), ("", "Healthy Tomato Plant")):
-            pg.save_scan("disease", disease(crop, condition))
+            scan_store.add_scan("disease", disease(crop, condition))
             scan = self.latest()
             self.assertTrue(scan["healthy"])
             self.assertEqual((scan["crop"], scan["findings"], scan["unknown"]), ("Tomato", [], []))
 
     def test_pests_known_and_unknown(self):
-        pg.save_scan("pest", {"species_counts": {"Aphids": 3, "Rice Gall Midge": 1}, "total": 4, "risk": "Moderate"})
+        scan_store.add_scan("pest", {"species_counts": {"Aphids": 3, "Rice Gall Midge": 1}, "total": 4, "risk": "Moderate"})
         scan = self.latest({**SOIL, "nitrogen": 90.0})
         self.assertEqual([f["id"] for f in scan["findings"]], ["aphid"])
         self.assertEqual(scan["unknown"], ["Rice Gall Midge"])
         self.assertEqual(scan["findings"][0]["reasons"][0]["status"], "match")
 
     def test_soil_links_are_marked_inferred(self):
-        edges = pg.graph_payload({**SOIL, "nitrogen": 20.0})["edges"]
+        edges = pg.graph_payload([], {**SOIL, "nitrogen": 20.0})["edges"]
         soil = [e for e in edges if e["from"] == "soil_now"]
         self.assertEqual([(e["to"], e["confidence"]) for e in soil], [("low_nitrogen", "INFERRED")])
 
@@ -86,8 +90,9 @@ class PlantGraphTest(unittest.TestCase):
         self.assertIsNone(pg.find_path("whitefly", "blueberry"))
         self.assertIsNone(pg.find_path("nope", "tomato"))
 
-    def test_record_scan_writes_graphify_file(self):
-        pg.record_scan("disease", disease("Tomato", "Early Blight"))
+    def test_export_writes_graphify_file(self):
+        scan_store.add_scan("disease", disease("Tomato", "Early Blight"))
+        pg.refresh_export(scan_store.list_scans())
         with open(os.path.join(pg.DATA_DIR, "graphify-out", "graph.json"), encoding="utf-8") as f:
             self.assertIn("scan_1", {n["id"] for n in json.load(f)["nodes"]})
 

@@ -10,7 +10,7 @@ The **Plant graph** page links every scan to the crops, diseases, pests, growing
 
 - Built with [Graphify](https://github.com/Graphify-Labs/graphify) (Apache-2.0). `plant_graph.py` combines the sourced facts in `plant_knowledge.json` with your saved scans.
 - Sourced facts and scans are marked `EXTRACTED`. Links guessed from the soil reading are marked `INFERRED`. Soil readings are still simulated.
-- Scans are saved in `data/scans.db`. Delete that file to clear your history.
+- On your computer, scan results are saved in `data/scans.db`. Delete that file to clear your history. Photos are never saved.
 - After a scan, you can query the same graph from the terminal:
 
 ```bash
@@ -18,6 +18,18 @@ graphify path "Wet leaves and high humidity" "Potato" --graph data/graphify-out/
 ```
 
 Run the tests with `python -m unittest discover tests`.
+
+## Hosting on Vercel
+The app deploys to Vercel as it is. `vercel.json` holds the settings.
+
+1. Go to https://vercel.com/new and import this repository.
+2. Set the project name to `aurafarming-demo`. The link becomes `aurafarming-demo.vercel.app` if that name is free.
+3. Deploy.
+
+On Vercel, each visitor's recent scans are kept in their own browser cookie, so visitors can't see each other's results. The first visit after a quiet period is slower while the server starts.
+
+## Models
+Both models run on ONNX Runtime, so PyTorch isn't needed. They were converted from [yolo11s-pest-detection](https://huggingface.co/underdogquality/yolo11s-pest-detection) and [mobilenet_v2 plant disease identification](https://huggingface.co/linkanjarad/mobilenet_v2_1.0_224-plant-disease-identification) with `tools/export_onnx.py`.
 
 ## Setup
 Needs Python 3.11.5 or newer (up to 3.14).

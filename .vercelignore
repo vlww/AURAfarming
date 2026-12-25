@@ -1,0 +1,10 @@
+.git
+data
+devpost
+graphify-out
+models/best.pt
+static/uploads
+tests
+tools
+venv
+__pycache__

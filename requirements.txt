@@ -1,10 +1,9 @@
-graphifyy==0.9.133
 Flask==3.0.3
-opencv-python==4.10.0.84
-numpy==1.26.4
-ultralytics
-huggingface_hub
-sahi
-transformers
+graphifyy==0.9.133
+numpy>=1.26.4,<3
+onnxruntime==1.20.1; python_version < "3.14"
+onnxruntime>=1.24; python_version >= "3.14"
+opencv-python-headless==4.10.0.84
 pillow
 reportlab
+tzdata

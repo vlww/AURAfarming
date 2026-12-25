@@ -1,50 +1,44 @@
-import threading
+"""Leaf disease classifier (MobileNetV2) running on ONNX Runtime.
 
-MODEL_ID = "linkanjarad/mobilenet_v2_1.0_224-plant-disease-identification"
+models/disease.onnx is converted from
+https://huggingface.co/linkanjarad/mobilenet_v2_1.0_224-plant-disease-identification
+(see tools/export_onnx.py).
+"""
+import re
 
-_processor = None
-_model = None
-_model_lock = threading.Lock()
+import numpy as np
+from PIL import Image
+
+from onnx_runtime import LABELS, get_session
+
+RESIZE_SHORT_SIDE = 256
+CROP_SIZE = 224
 
 
-def get_disease_model():
-    global _processor, _model
-    if _model is not None:
-        return _processor, _model
-    with _model_lock:
-        if _model is not None:  # re-check inside the lock
-            return _processor, _model
-        from transformers import MobileNetV2ImageProcessor, MobileNetV2ForImageClassification
-
-        _processor = MobileNetV2ImageProcessor.from_pretrained(MODEL_ID)
-        _model = MobileNetV2ForImageClassification.from_pretrained(MODEL_ID)
-        _model.eval()
-    return _processor, _model
+def _preprocess(pil_image):
+    """Shrink the short side to 256, cut out the center 224 square, scale to -1..1."""
+    image = pil_image.convert("RGB")
+    w, h = image.size
+    if w <= h:
+        size = (RESIZE_SHORT_SIDE, int(RESIZE_SHORT_SIDE * h / w))
+    else:
+        size = (int(RESIZE_SHORT_SIDE * w / h), RESIZE_SHORT_SIDE)
+    image = image.resize(size, Image.Resampling.BILINEAR)
+    left, top = (size[0] - CROP_SIZE) // 2, (size[1] - CROP_SIZE) // 2
+    image = image.crop((left, top, left + CROP_SIZE, top + CROP_SIZE))
+    pixels = np.asarray(image, dtype=np.float32) / 127.5 - 1
+    return pixels.transpose(2, 0, 1)[None]
 
 
 def predict(pil_image, top_k=3):
-    import torch
+    logits = get_session("disease").run(None, {"images": _preprocess(pil_image)})[0][0]
+    exp = np.exp(logits - logits.max())
+    probs = exp / exp.sum()
+    return [
+        {"label": LABELS["disease"][i], "score": float(probs[i])}
+        for i in np.argsort(-probs)[:top_k]
+    ]
 
-    processor, model = get_disease_model()
-    inputs = processor(images=pil_image, return_tensors="pt")
-    with torch.no_grad():
-        logits = model(**inputs).logits[0]
-    probs = torch.softmax(logits, dim=-1)
-
-    k = min(top_k, probs.shape[-1])
-    top_probs, top_idxs = torch.topk(probs, k=k)
-
-    id2label = model.config.id2label
-    results = []
-    for score, idx in zip(top_probs.tolist(), top_idxs.tolist()):
-        label = id2label.get(idx, id2label.get(str(idx)))
-        if label is None:
-            label = f"LABEL_{idx}"
-        results.append({"label": label, "score": score})
-    return results
-
-
-import re
 
 _WITH_RE = re.compile(r"\bwith\b", re.IGNORECASE)
 
@@ -80,12 +74,3 @@ def parse_disease_label(raw_label):
     condition = condition.replace("_", " ").strip()
     is_healthy = condition.lower() == "healthy"
     return crop, condition, is_healthy
-
-
-def warm_up():
-    try:
-        get_disease_model()
-        return True
-    except Exception as exc:  # pragma: no cover - startup diagnostics only
-        print(f"[disease_model] Could not load pretrained model: {exc}")
-        return False

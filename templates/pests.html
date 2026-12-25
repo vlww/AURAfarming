@@ -10,13 +10,13 @@
 <div class="leaf-divider"></div>
 
 <div class="card">
-  <form id="pest-form">
+  <form id="pest-form" data-max-side="{{ max_photo_side }}" data-max-mb="{{ max_upload_mb }}">
     <label class="dropzone" id="pest-dropzone" for="pest-file">
       <div class="dropzone-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
       </div>
       <div class="dropzone-title">Drop a photo here, or tap to choose</div>
-      <div class="dropzone-sub">JPG or PNG, up to 12MB</div>
+      <div class="dropzone-sub">JPG or PNG</div>
       <input type="file" id="pest-file" name="image" accept="image/*">
     </label>
     <div class="preview-wrap" id="pest-preview-wrap">
@@ -33,11 +33,8 @@
   </form>
 </div>
 
-<div id="pest-results">
-  {% if result %}
-    {% include "_pest_result.html" %}
-  {% endif %}
-</div>
+<div id="pest-results" aria-live="polite"></div>
+<script type="application/json" id="last-scan">{{ last|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}

@@ -7,8 +7,6 @@ Three layers go into one graph:
 """
 import json
 import os
-import sqlite3
-from contextlib import closing
 from datetime import datetime
 
 import networkx as nx
@@ -18,10 +16,10 @@ from graphify.build import build_from_json
 from graphify.cluster import cluster
 from graphify.export import to_json
 
+from scan_store import DATA_DIR
+
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KNOWLEDGE_PATH = os.path.join(BASE_DIR, "plant_knowledge.json")
-DATA_DIR = os.environ.get("AURA_DATA_DIR", os.path.join(BASE_DIR, "data"))
-MAX_GRAPH_SCANS = 25
 
 # Demo cut-offs for the simulated soil feed. These are assumptions, not
 # crop-specific agronomic thresholds.
@@ -35,44 +33,6 @@ THREAT_RELATIONS = ("affects", "attacks", "favors", "spreads")
 with open(KNOWLEDGE_PATH, encoding="utf-8") as _f:
     KNOWLEDGE = json.load(_f)
 _FACT_NODES = {n["id"]: n for n in KNOWLEDGE["nodes"]}
-
-
-# ---------- scan history ----------
-
-def _connect():
-    os.makedirs(DATA_DIR, exist_ok=True)
-    db = sqlite3.connect(os.path.join(DATA_DIR, "scans.db"))
-    db.row_factory = sqlite3.Row
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS scans ("
-        "id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, "
-        "created_at TEXT NOT NULL, summary TEXT NOT NULL)"
-    )
-    return db
-
-
-def save_scan(kind, result):
-    """Store the parts of a pest or disease result that the graph needs."""
-    if kind == "disease":
-        keys = ("crop", "condition", "diagnosis", "severity", "affected_pct", "confidence")
-    else:
-        keys = ("species_counts", "total", "risk")
-    summary = json.dumps({k: result.get(k) for k in keys})
-    with closing(_connect()) as db, db:
-        db.execute(
-            "INSERT INTO scans (kind, created_at, summary) VALUES (?, ?, ?)",
-            (kind, datetime.now().strftime("%Y-%m-%d %H:%M"), summary),
-        )
-
-
-def scan_history(limit=MAX_GRAPH_SCANS):
-    """Newest first."""
-    with closing(_connect()) as db:
-        rows = db.execute("SELECT * FROM scans ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-    return [
-        {"id": r["id"], "kind": r["kind"], "created_at": r["created_at"], **json.loads(r["summary"])}
-        for r in rows
-    ]
 
 
 # ---------- matching model labels to graph nodes ----------
@@ -282,8 +242,7 @@ def explain_scan(graph, scan, scans, soil=None):
     }
 
 
-def graph_payload(soil=None):
-    scans = scan_history()
+def graph_payload(scans, soil=None):
     graph = build_graph(scans, soil)
     nodes = []
     for node_id, data in graph.nodes(data=True):
@@ -327,10 +286,10 @@ def find_path(start, end):
     return {"nodes": route, "hops": hops}
 
 
-def record_scan(kind, result):
-    """Save a scan and refresh graph.json. A graph problem must not lose the scan result."""
+def refresh_export(scans):
+    """Refresh graph.json. A problem here must not lose the scan result."""
     try:
-        save_scan(kind, result)
-        export_graph(build_graph(scan_history()))
+        export_graph(build_graph([{**s, "created_at": datetime.fromtimestamp(s["ts"]).strftime("%Y-%m-%d %H:%M")}
+                                  for s in scans]))
     except Exception as exc:
-        print(f"[plant_graph] Could not update the plant graph: {exc}")
+        print(f"[plant_graph] Could not update graph.json: {exc}")

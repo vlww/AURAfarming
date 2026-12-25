@@ -424,8 +424,10 @@ button, input, select { font-family: inherit; }
   margin-top: 26px;
 }
 
+.result-grid.no-image { grid-template-columns: minmax(0, 560px); }
+
 @media (max-width: 900px) {
-  .result-grid { grid-template-columns: 1fr; }
+  .result-grid, .result-grid.no-image { grid-template-columns: 1fr; }
 }
 
 .result-image img {

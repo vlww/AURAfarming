@@ -1,99 +1,29 @@
-(function () {
-  const dropzone = document.getElementById('disease-dropzone');
-  const fileInput = document.getElementById('disease-file');
-  const previewWrap = document.getElementById('disease-preview-wrap');
-  const preview = document.getElementById('disease-preview');
-  const filenameEl = document.getElementById('disease-filename');
-  const submitBtn = document.getElementById('disease-submit');
-  const form = document.getElementById('disease-form');
-  const loading = document.getElementById('disease-loading');
-  const errorBox = document.getElementById('disease-error');
-  const resultsEl = document.getElementById('disease-results');
-
-  function showPreview(file) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      preview.src = e.target.result;
-      previewWrap.classList.add('show');
-    };
-    reader.readAsDataURL(file);
-    filenameEl.textContent = file.name;
-    submitBtn.disabled = false;
-  }
-
-  fileInput.addEventListener('change', () => showPreview(fileInput.files[0]));
-
-  ['dragover', 'dragenter'].forEach((evt) =>
-    dropzone.addEventListener(evt, (e) => {
-      e.preventDefault();
-      dropzone.classList.add('drag-over');
-    })
-  );
-  ['dragleave', 'drop'].forEach((evt) =>
-    dropzone.addEventListener(evt, (e) => {
-      e.preventDefault();
-      dropzone.classList.remove('drag-over');
-    })
-  );
-  dropzone.addEventListener('drop', (e) => {
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      fileInput.files = e.dataTransfer.files;
-      showPreview(file);
-    }
-  });
-
-  function renderResult(r) {
+setupScanPage({
+  prefix: 'disease',
+  url: '/api/disease/analyze',
+  render(r) {
     const others = (r.top_predictions || []).slice(1)
-      .map((p) => `<span class="species-chip">${p.label} &middot; <b>${p.confidence}%</b></span>`)
+      .map((p) => `<span class="species-chip">${escapeHtml(p.label)} &middot; <b>${escapeHtml(p.confidence)}%</b></span>`)
       .join('');
-
-    resultsEl.innerHTML = `
-      <div class="result-grid" style="margin-top:26px;">
-        <div class="result-image">
-          <img src="${r.overlay_image}" alt="Photo with affected areas highlighted">
-        </div>
+    const healthy = r.severity === 'None';
+    return `
+      <div class="result-grid ${r.image ? '' : 'no-image'}">
+        ${r.image ? `<div class="result-image"><img src="${escapeHtml(r.image)}" alt="Photo with affected areas highlighted"></div>` : ''}
         <div class="card">
-          <div class="diagnosis-headline ${r.severity !== 'None' ? 'concern' : 'clear'}">${r.diagnosis}</div>
-          <div class="diagnosis-subline">${r.severity} <span class="sep">|</span> ${r.confidence}% Confident</div>
+          <div class="diagnosis-headline ${healthy ? 'clear' : 'concern'}">${escapeHtml(r.diagnosis)}</div>
+          <div class="diagnosis-subline">${healthy ? 'No treatment needed' : escapeHtml(r.severity)} <span class="sep">|</span> ${escapeHtml(r.confidence)}% confident</div>
           <div class="stat-line" style="margin-top:14px;">
             <span class="stat-label">Leaf area affected</span>
-            <span class="stat-value">${r.affected_pct}%</span>
+            <span class="stat-value">${escapeHtml(r.affected_pct)}%</span>
           </div>
           <div class="stat-line">
             <span class="stat-label">Scanned at</span>
-            <span class="stat-value">${r.time}</span>
+            <span class="stat-value">${escapeHtml(r.time)}</span>
           </div>
-          <div class="recommend-box"><span>${r.recommendation}</span></div>
+          <div class="recommend-box"><span>${escapeHtml(r.recommendation)}</span></div>
           ${others ? `<div style="margin-top:16px;"><div class="stat-label" style="margin-bottom:8px;">Other possibilities</div><div class="species-list">${others}</div></div>` : ''}
           <a class="card-cta" href="/graph">See what this connects to &rarr;</a>
         </div>
-      </div>
-    `;
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!fileInput.files[0]) return;
-    errorBox.style.display = 'none';
-    loading.style.display = 'flex';
-    submitBtn.disabled = true;
-
-    const formData = new FormData();
-    formData.append('image', fileInput.files[0]);
-
-    try {
-      const res = await fetch('/api/disease/analyze', { method: 'POST', body: formData });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Something went wrong.');
-      renderResult(data);
-    } catch (err) {
-      errorBox.textContent = err.message || 'Could not analyze the photo. Please try again.';
-      errorBox.style.display = 'block';
-    } finally {
-      loading.style.display = 'none';
-      submitBtn.disabled = false;
-    }
-  });
-})();
+      </div>`;
+  },
+});

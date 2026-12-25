@@ -36,6 +36,7 @@
 
   let chart;
   function initChart(history) {
+    if (!window.Chart) return; // the readings still work without the chart
     const ctx = document.getElementById('soilChart').getContext('2d');
     chart = new Chart(ctx, {
       type: 'line',
@@ -92,6 +93,7 @@
   async function pollLatest() {
     try {
       const res = await fetch('/api/soil/latest');
+      if (!res.ok) return;
       const reading = await res.json();
       updateGauge(reading.score);
       updateTiles(reading);
